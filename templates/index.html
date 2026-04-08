@@ -1,0 +1,241 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Size Guide — Shein / Temu / Asian Fashion Sizing Assistant</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+  <header class="site-header">
+    <div class="wrap">
+      <h1>Size Guide</h1>
+      <p class="tagline">A full-body measurement assistant for Shein, Temu, and other Asian-sized fashion retailers.</p>
+    </div>
+  </header>
+
+  <nav class="tabs wrap" role="tablist">
+    <button class="tab-button active" data-tab="guide" role="tab">1. Measurement Guide</button>
+    <button class="tab-button" data-tab="profile" role="tab">2. My Profile</button>
+    <button class="tab-button" data-tab="recommend" role="tab">3. Size Recommendations</button>
+    <button class="tab-button" data-tab="product" role="tab">4. Product Link Analyzer</button>
+  </nav>
+
+  <main class="wrap">
+
+    <!-- ======================================================= GUIDE -->
+    <section id="tab-guide" class="tab-panel active">
+      <h2>How to measure your body correctly</h2>
+      <p class="lede">
+        Accurate sizing starts with accurate measurements. Read through each step
+        below once, then grab a soft fabric tape measure and enter your numbers in
+        the <strong>My Profile</strong> tab. All values are stored in centimeters.
+      </p>
+
+      <div class="guide-intro">
+        <div class="intro-card">
+          <h3>Before you start</h3>
+          <ul>
+            <li>Wear thin clothing — a t-shirt and fitted shorts work best.</li>
+            <li>Stand relaxed in front of a mirror; don't hold your breath or tense up.</li>
+            <li>Use a <em>fabric</em> tape measure, not a metal construction tape.</li>
+            <li>If you can, ask a second person to help with shoulder and back measurements.</li>
+            <li>Measure twice. If the numbers disagree, use the larger reading — it's safer for fit.</li>
+          </ul>
+        </div>
+        <div class="intro-card">
+          <h3>Why this matters more for Asian retailers</h3>
+          <p>
+            Shein, Temu, Romwe, and Zaful publish their charts in Asian base sizes.
+            A "Medium" on Shein is often closer to a US Small, and Temu's shoes can
+            run a full size shorter than their label suggests. This tool corrects for
+            those biases using per-brand fit data, so you get the size that fits you —
+            not the size the label predicts.
+          </p>
+        </div>
+      </div>
+
+      <div id="guide-list" class="guide-grid"></div>
+    </section>
+
+    <!-- ====================================================== PROFILE -->
+    <section id="tab-profile" class="tab-panel">
+      <h2>Your measurement profile</h2>
+      <p class="lede">
+        Save your measurements once and reuse them across every recommendation.
+        You can keep multiple profiles (e.g. for different people, or for tracking
+        your own measurements over time as they fluctuate).
+      </p>
+
+      <div class="profile-toolbar">
+        <label>
+          Saved profiles:
+          <select id="profile-select">
+            <option value="">— new profile —</option>
+          </select>
+        </label>
+        <button id="profile-load" type="button">Load</button>
+        <button id="profile-delete" type="button" class="danger">Delete</button>
+      </div>
+
+      <form id="profile-form" class="profile-form">
+        <div class="row">
+          <label>
+            Profile name
+            <input type="text" name="name" required placeholder="e.g. Me — spring 2026">
+          </label>
+          <label>
+            Gender (for chart selection)
+            <select name="gender">
+              <option value="women">Women</option>
+              <option value="men">Men</option>
+            </select>
+          </label>
+        </div>
+
+        <h3>Torso</h3>
+        <div class="row">
+          <label>Bust (cm) <input type="number" step="0.1" name="bust"></label>
+          <label>Underbust (cm) <input type="number" step="0.1" name="underbust"></label>
+          <label>Chest (men) (cm) <input type="number" step="0.1" name="chest"></label>
+          <label>Waist (cm) <input type="number" step="0.1" name="waist"></label>
+          <label>Hip (cm) <input type="number" step="0.1" name="hip"></label>
+        </div>
+        <div class="row">
+          <label>Shoulder width (cm) <input type="number" step="0.1" name="shoulder"></label>
+          <label>Neck (cm) <input type="number" step="0.1" name="neck"></label>
+          <label>Arm length (cm) <input type="number" step="0.1" name="arm_length"></label>
+        </div>
+
+        <h3>Legs</h3>
+        <div class="row">
+          <label>Inseam (cm) <input type="number" step="0.1" name="inseam"></label>
+          <label>Outseam (cm) <input type="number" step="0.1" name="outseam"></label>
+          <label>Thigh (cm) <input type="number" step="0.1" name="thigh"></label>
+        </div>
+
+        <h3>Overall</h3>
+        <div class="row">
+          <label>Height (cm) <input type="number" step="0.1" name="height"></label>
+          <label>Weight (kg) <input type="number" step="0.1" name="weight"></label>
+        </div>
+
+        <h3>Feet</h3>
+        <div class="row">
+          <label>Foot length (cm) <input type="number" step="0.1" name="foot_length"></label>
+          <label>Foot width (cm) <input type="number" step="0.1" name="foot_width"></label>
+        </div>
+
+        <div class="actions">
+          <button type="submit" class="primary">Save profile</button>
+          <span id="profile-status" class="status"></span>
+        </div>
+      </form>
+    </section>
+
+    <!-- =================================================== RECOMMEND -->
+    <section id="tab-recommend" class="tab-panel">
+      <h2>Your size in every system</h2>
+      <p class="lede">
+        Pick a brand and we'll give you the best size across S/M/L, US, UK, EU,
+        Australia, Japan/Asia, Italy and France — adjusted for that brand's
+        typical fit bias (runs small vs. runs large).
+      </p>
+
+      <form id="recommend-form" class="recommend-form">
+        <div class="row">
+          <label>
+            Profile
+            <select id="rec-profile" name="profile_name" required></select>
+          </label>
+          <label>
+            Brand
+            <select name="brand">
+              <option value="shein">Shein</option>
+              <option value="temu">Temu</option>
+              <option value="romwe">Romwe</option>
+              <option value="zaful">Zaful</option>
+              <option value="cider">Cider</option>
+              <option value="generic">Generic Asian</option>
+            </select>
+          </label>
+          <button type="submit" class="primary">Recommend across all categories</button>
+        </div>
+      </form>
+
+      <div id="recommend-output"></div>
+    </section>
+
+    <!-- ===================================================== PRODUCT -->
+    <section id="tab-product" class="tab-panel">
+      <h2>Analyze a specific product</h2>
+      <p class="lede">
+        Paste a Shein, Temu, Romwe, Zaful, or Cider product link. We'll detect the
+        brand, try to fetch the product's own size chart, look for fit notes, and
+        give you a size recommendation based on your saved profile.
+      </p>
+
+      <form id="product-form" class="product-form">
+        <label>
+          Product URL
+          <input type="url" name="url" placeholder="https://us.shein.com/...html">
+        </label>
+        <div class="row">
+          <label>
+            Profile
+            <select id="prod-profile" name="profile_name" required></select>
+          </label>
+          <label>
+            Category hint (optional)
+            <select name="category">
+              <option value="">— auto-detect —</option>
+              <option value="tops">Tops</option>
+              <option value="dresses">Dresses</option>
+              <option value="outerwear">Outerwear</option>
+              <option value="bottoms">Bottoms</option>
+              <option value="underwear">Underwear / lingerie</option>
+              <option value="shoes">Shoes</option>
+            </select>
+          </label>
+          <label>
+            Gender
+            <select name="gender">
+              <option value="women">Women</option>
+              <option value="men">Men</option>
+            </select>
+          </label>
+        </div>
+
+        <details>
+          <summary>Shein/Temu block direct scraping — paste the product's size chart here for best accuracy</summary>
+          <label>
+            Size chart text (copy-paste from the product page)
+            <textarea name="pasted_size_chart" rows="6" placeholder="S  Bust 88cm  Waist 68cm  Hip 94cm&#10;M  Bust 92cm  Waist 72cm  Hip 98cm&#10;L  Bust 96cm  Waist 76cm  Hip 102cm"></textarea>
+          </label>
+          <label>
+            Product description / fit notes (optional)
+            <textarea name="pasted_text" rows="4" placeholder="Stretchy fabric, fitted cut, runs small — recommended to size up."></textarea>
+          </label>
+        </details>
+
+        <div class="actions">
+          <button type="submit" class="primary">Analyze product &amp; recommend</button>
+        </div>
+      </form>
+
+      <div id="product-output"></div>
+    </section>
+
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap">
+      <p>
+        Measurements stored locally in <code>data/profiles.json</code>. No data leaves your machine.
+      </p>
+    </div>
+  </footer>
+
+  <script src="{{ url_for('static', filename='app.js') }}"></script>
+</body>
+</html>

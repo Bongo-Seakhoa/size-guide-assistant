@@ -6,6 +6,9 @@ is accurate and easy to read at small sizes. The body art stays neutral
 and lightweight so the tape path remains the visual focus.
 """
 
+# Author: Bongo Seakhoa
+# Email: Bongokosa@gmail.com
+
 from __future__ import annotations
 
 ACCENT = "#b8467a"
@@ -245,6 +248,19 @@ def _hip() -> str:
     )
 
 
+def _low_waist() -> str:
+    # Iliac-crest line, sits below the natural waist (~111) and above
+    # the fullest hip (~138). We draw a faint reference ring at the
+    # natural waist so the user can see the offset clearly.
+    return _svg(
+        _body_front()
+        + f'<ellipse cx="80" cy="111" rx="28" ry="4.6" fill="none" '
+          f'stroke="{GUIDE_STROKE}" stroke-width="1.2" stroke-dasharray="3 4"/>'
+        + _circumference(80, 124, 31, 5)
+        + _callout("TOP OF HIP BONES", 100, 152, 110, 124)
+    )
+
+
 def _shoulder() -> str:
     return _svg(
         _body_back()
@@ -351,6 +367,7 @@ DIAGRAMS = {
     "bust": _bust(),
     "underbust": _underbust(),
     "waist": _waist(),
+    "low_waist": _low_waist(),
     "hip": _hip(),
     "shoulder": _shoulder(),
     "arm_length": _arm_length(),

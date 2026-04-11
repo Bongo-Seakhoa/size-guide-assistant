@@ -13,13 +13,16 @@ residential proxies. This module therefore does three things:
 2. Heuristic detection of the retailer from the URL, so we can fall
    back to that brand's generic chart if the scrape fails.
 
-3. A manual "paste your size chart" input path — the engine accepts a
+3. A manual "paste your size chart" input path: the engine accepts a
    plain-text table and parses it into the same chart format the
    recommender consumes. This is the reliable fallback.
 
 All three paths return the same structured object so the frontend never
 has to care which source was used.
 """
+
+# Author: Bongo Seakhoa
+# Email: Bongokosa@gmail.com
 
 from __future__ import annotations
 
@@ -107,7 +110,7 @@ def detect_brand(url: str) -> str:
 
 # NOTE: order matters. The detector returns the first category whose
 # keywords match, so more specific categories (shoes, underwear, outerwear)
-# are listed before the general "tops" bucket — otherwise e.g. "low-top
+# are listed before the general "tops" bucket, otherwise e.g. "low-top
 # sneaker" would match the "top" keyword before the "sneaker" keyword.
 CATEGORY_KEYWORDS = {
     "shoes":     ["sneaker", "boot", "heel", "sandal", "loafer",
@@ -191,18 +194,53 @@ def extract_title(html: str) -> Optional[str]:
     return None
 
 
-# Match rows that look like size-chart data.
-# e.g. "Size M   Bust 92cm   Waist 72cm   Hip 98cm"
-_SIZE_ROW_RE = re.compile(
-    r"(?P<size>XXS|XS|S|M|L|XL|XXL|3XL|4XL|\d{2,3}(?:\.\d)?)"
-    r"(?P<rest>(?:\s*[A-Za-z ]+\s*\d+(?:\.\d+)?\s*(?:cm|in|mm|\"))+)",
+_GENERIC_STOREFRONT_TITLES = {
+    "shein": {
+        "women's & men's clothing, shop online fashion | shein",
+    },
+}
+
+
+def _is_generic_storefront_title(title: Optional[str], brand: str) -> bool:
+    if not title:
+        return False
+    return title.strip().lower() in _GENERIC_STOREFRONT_TITLES.get(brand, set())
+
+
+# Detect a size label at the start of a row. Accepts letter sizes
+# (XS..4XL), plain numeric sizes ("7", "7.5", "38"), and optionally
+# region prefixes ("US 7", "EU 38", "UK 6") plus an optional leading
+# "Size" keyword. The region prefix is discarded; the numeric or
+# letter size is what gets stored as the chart key.
+_SIZE_TOKEN_RE = re.compile(
+    r"^\s*(?:size\s+)?(?:us|uk|eu|au|cn|jp|asia)?\s*"
+    r"(?P<size>"
+    r"\d+XL|XXS|XS|S|M|L|XL|XXL|3XL|4XL|5XL|"
+    r"\d{1,3}(?:\.\d+)?(?:\s*[/\-]\s*\d{1,3}(?:\.\d+)?)+|"
+    r"\d{1,3}(?:\.\d+)?"
+    r")\b",
     re.IGNORECASE,
 )
 
+# Match "<field-name> <value>[-<value>] [unit]" anywhere in the row.
+# * The unit is optional because many real-world charts write values
+#   as bare numbers once the header row has established "all in cm".
+# * A second value separated by "-" or the en/em dash is parsed as
+#   the upper bound of a range, so rows like "Bust 88-92cm" survive.
+# * \b guards each field name so "armpit 62" does not match "arm".
 _FIELD_RE = re.compile(
-    r"(?P<key>foot[\s_-]?length|bust|chest|waist|hip|shoulder|sleeve|arm|"
-    r"inseam|thigh|neck|length|foot)"
-    r"\s*[:\-]?\s*(?P<val>\d+(?:\.\d+)?)\s*(?P<unit>cm|in|mm|\")",
+    r"\b(?P<key>foot[\s_-]?length|bust|chest|waist|hip|shoulder|sleeve|arm|"
+    r"inseam|thigh|neck|length|foot)\b"
+    r"\s*[:\-]?\s*"
+    r"(?P<val1>\d+(?:\.\d+)?)"
+    r"(?:\s*[\u2013\u2014\-]\s*(?P<val2>\d+(?:\.\d+)?))?"
+    r"\s*(?P<unit>cm|in|mm|\")?",
+    re.IGNORECASE,
+)
+
+_HEADER_FIELD_RE = re.compile(
+    r"\b(foot[\s_-]?length|bust|chest|waist|hip|shoulder|sleeve|arm|"
+    r"inseam|thigh|neck|length|foot)\b",
     re.IGNORECASE,
 )
 
@@ -215,6 +253,100 @@ _KEY_NORM = {
     "foot_length": "foot_length", "foot-length": "foot_length",
 }
 
+_HEADER_META_WORDS = {"size", "us", "uk", "eu", "au", "cn", "jp", "asia", "product"}
+
+
+def _convert(val: float, unit: Optional[str]) -> float:
+    """Normalize a numeric value to cm. None / "cm" leave it unchanged."""
+    if not unit:
+        return val
+    u = unit.lower()
+    if u in ("in", '"'):
+        return val * 2.54
+    if u == "mm":
+        return val / 10.0
+    return val
+
+
+def _normalize_size_label(label: str) -> str:
+    return re.sub(r"\s+", "", label.upper())
+
+
+def _header_columns(line: str) -> Optional[List[Optional[str]]]:
+    """Infer measurement columns from a header-only row.
+
+    Examples:
+      "Size Bust Waist Hip"          -> ["bust", "waist", "hip"]
+      "Size US Bust Waist Hip"       -> [None, "bust", "waist", "hip"]
+      "US Size Foot Length(cm)"      -> ["foot_length"]
+    """
+    if re.search(r"\d", line):
+        return None
+
+    normalized = (
+        line.lower()
+        .replace("_", " ")
+        .replace("-", " ")
+        .replace("|", " ")
+        .replace(",", " ")
+        .replace(":", " ")
+        .replace(";", " ")
+        .replace("(", " ")
+        .replace(")", " ")
+    )
+    matches = list(_HEADER_FIELD_RE.finditer(normalized))
+    if not matches:
+        return None
+
+    prefix_tokens = [t for t in normalized[:matches[0].start()].split() if t]
+    fields: List[Optional[str]] = []
+    for match in matches:
+        raw_key = match.group(0).lower().replace("-", " ").replace("_", " ")
+        key = _KEY_NORM.get(raw_key) or _KEY_NORM.get(raw_key.replace(" ", ""))
+        if key:
+            fields.append(key)
+    if not fields:
+        return None
+
+    extra_columns = 0
+    if prefix_tokens:
+        if prefix_tokens[0] == "size":
+            # "Size US Bust Waist Hip" means the first column is the
+            # seller's size label and the second is a conversion column.
+            extra_columns = max(0, len(prefix_tokens) - 1)
+        elif prefix_tokens[-1] == "size" and all(t in _HEADER_META_WORDS for t in prefix_tokens):
+            # "US Size Foot Length" describes a single size-label column.
+            extra_columns = 0
+        elif all(t in _HEADER_META_WORDS for t in prefix_tokens):
+            extra_columns = max(0, len(prefix_tokens) - 1)
+        else:
+            return None
+
+    return [None] * extra_columns + fields
+
+
+def _parse_numeric_cells(rest: str, columns: List[Optional[str]]) -> Dict[str, Tuple[float, float]]:
+    """Parse a row whose measurement names live only in the header row."""
+    cells = re.findall(r"\d+(?:\.\d+)?(?:\s*[\u2013\u2014\-]\s*\d+(?:\.\d+)?)?", rest)
+    if len(cells) < len(columns):
+        return {}
+
+    fields: Dict[str, Tuple[float, float]] = {}
+    for raw_value, field_name in zip(cells, columns):
+        if field_name is None:
+            continue
+        parts = re.split(r"\s*[\u2013\u2014\-]\s*", raw_value)
+        values = [float(p) for p in parts if p]
+        if not values:
+            continue
+        if len(values) >= 2:
+            lo, hi = (values[0], values[1]) if values[0] <= values[1] else (values[1], values[0])
+            fields[field_name] = (lo, hi)
+        else:
+            tol = 0.25 if field_name == "foot_length" else 2.0
+            fields[field_name] = (values[0] - tol, values[0] + tol)
+    return fields
+
 
 def parse_size_chart_text(text: str) -> Dict[str, Dict[str, Tuple[float, float]]]:
     """Parse a block of freeform size-chart text into our chart format.
@@ -222,37 +354,52 @@ def parse_size_chart_text(text: str) -> Dict[str, Dict[str, Tuple[float, float]]
     Accepts rows like:
         S   Bust 88cm  Waist 68cm  Hip 94cm
         M : Bust 92cm, Waist 72cm, Hip 98cm
-        L - Bust 36in Waist 30in Hip 39in
+        L , Bust 36in Waist 30in Hip 39in
+        S   Bust 88-92cm  Waist 68-72cm  Hip 94-98cm     (ranges)
+        M   chest 108 shoulder 45 arm 62 waist 100       (unitless, assumed cm)
+        US 7  foot length 24.0 cm                        (shoe row)
 
-    Returns {size: {field: (value, value)}}. Because the text usually
-    gives a single target rather than a range, we expand each value into
-    a ±2cm band so the scoring engine treats it as a true range.
+    Returns {size: {field: (lo, hi)}}. Single-value fields are expanded
+    into a +/- tolerance band so the scoring engine treats them as true
+    ranges; range fields are stored as-is.
     """
     chart: Dict[str, Dict[str, Tuple[float, float]]] = {}
+    header_columns: Optional[List[Optional[str]]] = None
     for raw_line in text.splitlines():
         line = raw_line.strip()
         if not line:
             continue
-        m = _SIZE_ROW_RE.search(line)
-        if not m:
+
+        size_match = _SIZE_TOKEN_RE.match(line)
+        if not size_match:
+            header_columns = _header_columns(line) or header_columns
             continue
-        size = m.group("size").upper()
-        rest = m.group("rest")
+        size = _normalize_size_label(size_match.group("size"))
+        rest = line[size_match.end():]
+
         fields: Dict[str, Tuple[float, float]] = {}
         for fm in _FIELD_RE.finditer(rest):
             raw_key = fm.group("key").lower().replace("-", " ").replace("_", " ")
             key = _KEY_NORM.get(raw_key) or _KEY_NORM.get(raw_key.replace(" ", ""))
             if not key:
                 continue
-            val = float(fm.group("val"))
-            unit = fm.group("unit").lower()
-            if unit in ("in", '"'):
-                val = val * 2.54            # inches → cm
-            elif unit == "mm":
-                val = val / 10.0            # mm → cm
-            # Narrower tolerance for shoes (±0.25 cm) than for clothing (±2 cm).
-            tol = 0.25 if key == "foot_length" else 2.0
-            fields[key] = (val - tol, val + tol)
+
+            unit = fm.group("unit")
+            val1 = _convert(float(fm.group("val1")), unit)
+            val2_raw = fm.group("val2")
+            if val2_raw is not None:
+                val2 = _convert(float(val2_raw), unit)
+                lo, hi = (val1, val2) if val1 <= val2 else (val2, val1)
+                fields[key] = (lo, hi)
+            else:
+                # Narrower tolerance for shoes (+/- 0.25 cm) than for
+                # clothing (+/- 2 cm).
+                tol = 0.25 if key == "foot_length" else 2.0
+                fields[key] = (val1 - tol, val1 + tol)
+
+        if not fields and header_columns:
+            fields = _parse_numeric_cells(rest, header_columns)
+
         if fields:
             chart[size] = fields
     return chart
@@ -273,20 +420,20 @@ def is_shoe_chart(chart: Dict[str, Dict[str, Tuple[float, float]]]) -> bool:
 # = runs large. Values are capped at ±1.5 total to prevent runaway from
 # multiple overlapping hints.
 IRREGULARITY_HINTS = [
-    (r"runs?\s+small",          "Product description says it runs small — consider sizing up.", 1.0),
-    (r"runs?\s+(?:big|large)",  "Product description says it runs large — consider sizing down.", -1.0),
+    (r"runs?\s+small",          "Product description says it runs small; consider sizing up.", 1.0),
+    (r"runs?\s+(?:big|large)",  "Product description says it runs large; consider sizing down.", -1.0),
     (r"siz(?:e|ing)\s+up",      "Seller explicitly recommends sizing up.",                      0.5),
     (r"siz(?:e|ing)\s+down",    "Seller explicitly recommends sizing down.",                    -0.5),
-    (r"oversized|boxy",         "Oversized fit — sizing down is usually safe if you want a regular fit.", -0.5),
+    (r"oversized|boxy",         "Oversized fit; sizing down is usually safe if you want a regular fit.", -0.5),
     (r"slim\s+fit|fitted\s+cut|body\s*con|bodycon",
-                                "Slim/bodycon fit — sizing up may give more comfort.",          0.3),
+                                "Slim/bodycon fit; sizing up may give more comfort.",          0.3),
     (r"non[-\s]?stretch|no\s+stretch",
-                                "Non-stretch fabric — leave breathing room on hips/bust.",      0.2),
+                                "Non-stretch fabric; leave breathing room on hips/bust.",      0.2),
     # Match "stretch"/"stretchy"/"elastic" but not when preceded by "non-"/"no ".
-    (r"(?<!non-)(?<!non )(?<!no )\bstretch|\belastic|\bspandex",
-                                "Stretchy fabric — snug sizing is usually fine.",               0.0),
-    (r"see[-\s]?through|sheer", "Fabric may be sheer — consider layering.",                     0.0),
-    (r"crop(ped)?",             "Cropped cut — check length vs. your torso.",                   0.0),
+    (r"(?<!non-)(?<!non )(?<!no )\b(?:stretch(?:y)?|elastic|spandex)\b",
+                                 "Stretchy fabric; snug sizing is usually fine.",               0.0),
+    (r"see[-\s]?through|sheer", "Fabric may be sheer; consider layering.",                     0.0),
+    (r"crop(ped)?",             "Cropped cut; check length vs. your torso.",                   0.0),
 ]
 
 
@@ -346,28 +493,51 @@ def analyze(
             soup = BeautifulSoup(html, "html.parser")
         text_blob = soup.get_text(" ", strip=True)
         combined_text += " " + text_blob
-        info.source = "scrape"
 
         # Try to parse a chart from the page's visible text.
         chart_from_html = parse_size_chart_text(text_blob)
         if chart_from_html:
             info.size_chart = chart_from_html
+            info.source = "scrape"
+        else:
+            # Shein and Temu render the size popover in JS, so the HTML
+            # we just fetched will almost never contain a real chart.
+            # Be honest about it: this is a brand-level fallback, not a
+            # product-level scrape. Brand sizing is still applied via
+            # the recommend() call downstream, and fit-note bias from
+            # the visible text is still extracted below.
+            info.source = "fallback"
+            info.irregularities.append(
+                "Fetched the product page, but the size chart is rendered via JS "
+                "and was not present in the HTML. Sizing is based on the brand's "
+                "default chart. For product-accurate sizing, paste the chart into "
+                "the box below."
+            )
+            if _is_generic_storefront_title(info.title, info.brand):
+                info.title = None
     elif url:
         info.source = "fallback"
         info.irregularities.append(
-            "Could not fetch the product page directly — Shein/Temu block server-side requests. "
-            "Using brand-level defaults. For best accuracy, paste the product's size chart below."
+            "Could not fetch the product page directly (Shein and Temu block "
+            "server-side requests). Using brand-level defaults. For best "
+            "accuracy, paste the product's size chart below."
         )
 
-    # If the user pasted a size chart, that trumps the scrape — it's
+    # If the user pasted a size chart, that trumps the scrape: it's
     # guaranteed to be the correct chart for this product.
     if pasted_size_chart:
         parsed = parse_size_chart_text(pasted_size_chart)
         if parsed:
             info.size_chart = parsed
             info.source = "manual"
+        else:
+            info.irregularities.append(
+                "A size chart was pasted, but the parser could not recognize its layout. "
+                "Try pasting each size on its own line with labels like 'Bust', 'Waist', "
+                "'Hip', or 'Foot length'."
+            )
 
-    # Category detection — prefer an explicit hint, then title, then url.
+    # Category detection: prefer an explicit hint, then title, then url.
     if hint_category:
         info.category = hint_category
     else:

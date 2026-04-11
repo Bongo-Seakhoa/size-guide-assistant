@@ -1,5 +1,7 @@
 /* ------------------------------------------------------------------
-   Size Guide — frontend logic
+   Size Guide: frontend logic
+   Author: Bongo Seakhoa
+   Email: Bongokosa@gmail.com
    ------------------------------------------------------------------ */
 
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -59,8 +61,8 @@ async function loadProfileList() {
   selects.forEach(sel => {
     if (!sel) return;
     const prev = sel.value;
-    // Preserve the '— new profile —' option on the profile tab selector.
-    const firstOptText = sel.id === "profile-select" ? "— new profile —" : "";
+    // Preserve the '(new profile)' option on the profile tab selector.
+    const firstOptText = sel.id === "profile-select" ? "(new profile)" : "";
     sel.innerHTML = "";
     if (sel.id === "profile-select") {
       const opt = document.createElement("option");
@@ -122,14 +124,14 @@ async function loadProfileIntoForm() {
   form.gender.value = profile.gender || "women";
   const m = profile.measurements || {};
   [
-    "bust", "underbust", "chest", "waist", "hip", "shoulder", "neck",
-    "arm_length", "inseam", "outseam", "thigh", "height", "weight",
+    "bust", "underbust", "chest", "waist", "low_waist", "hip", "shoulder",
+    "neck", "arm_length", "inseam", "outseam", "thigh", "height", "weight",
     "foot_length", "foot_width",
   ].forEach(k => {
     if (form[k]) form[k].value = m[k] != null ? m[k] : "";
   });
 
-  $("#profile-status").textContent = `Loaded "${name}" — last updated ${profile.updated_at || ""}`;
+  $("#profile-status").textContent = `Loaded "${name}", last updated ${profile.updated_at || ""}`;
   $("#profile-status").className = "status";
 }
 
@@ -173,10 +175,14 @@ function renderAllRecommendations(data, out) {
   header.innerHTML = `<h3 style="margin-top:24px">Your recommended sizes at ${escapeHtml(data.brand)}</h3>`;
   out.appendChild(header);
 
-  // Clothing categories
+  // Clothing categories. Skip categories that have no chart for this
+  // (brand, gender). recommend() returns best_size "unknown" or
+  // "insufficient_data" in that case, and rendering a blank card is
+  // worse than just leaving the section out.
   for (const cat of ["tops", "dresses", "outerwear", "bottoms", "underwear"]) {
     const rec = data.categories[cat];
     if (!rec || rec.error) continue;
+    if (rec.best_size === "unknown" || rec.best_size === "insufficient_data") continue;
     out.appendChild(renderRecommendationCard(rec, cat));
   }
 
@@ -189,6 +195,31 @@ function renderAllRecommendations(data, out) {
   if (data.bra && !data.bra.error) {
     out.appendChild(renderBraCard(data.bra));
   }
+}
+
+// Pretty labels for conversion-table column headers. The keys come from
+// sizing/charts.py::CONVERSION_TABLES; the backend may add more over
+// time. Unknown keys fall back to a generic snake_case -> Title Case.
+const CONVERSION_LABELS = {
+  us: "US",
+  us_bust_in: 'US bust (in)',
+  us_chest_in: 'US chest (in)',
+  us_waist_in: 'US waist (in)',
+  us_hip_in: 'US hip (in)',
+  us_neck_in: 'US neck (in)',
+  us_panty: "US panty",
+  uk: "UK",
+  eu: "EU",
+  au: "AU",
+  jp: "JP",
+  jp_asia: "JP / Asia",
+  it: "IT",
+  fr: "FR",
+};
+
+function conversionLabel(key) {
+  if (CONVERSION_LABELS[key]) return CONVERSION_LABELS[key];
+  return key.replace(/_/g, " ").replace(/\b\w/g, c => c.toUpperCase());
 }
 
 function renderRecommendationCard(rec, categoryLabel) {
@@ -211,7 +242,7 @@ function renderRecommendationCard(rec, categoryLabel) {
 
     <strong>Equivalent sizes</strong>
     <table class="conversion-table">
-      <thead><tr>${convKeys.map(k => `<th>${escapeHtml(k.toUpperCase())}</th>`).join("")}</tr></thead>
+      <thead><tr>${convKeys.map(k => `<th>${escapeHtml(conversionLabel(k))}</th>`).join("")}</tr></thead>
       <tbody><tr>${convKeys.map(k => `<td>${escapeHtml(String(conv[k]))}</td>`).join("")}</tr></tbody>
     </table>
 
@@ -234,17 +265,39 @@ function renderRecommendationCard(rec, categoryLabel) {
 function renderShoeCard(shoe) {
   const card = document.createElement("div");
   card.className = "result-card";
+  if (!shoe || shoe.error || !shoe.recommended) {
+    card.innerHTML = `
+      <h3>Shoes</h3>
+      <p class="status">${escapeHtml((shoe && shoe.error) || "Shoe recommendation data is unavailable.")}</p>
+    `;
+    return card;
+  }
   const rec = shoe.recommended;
+  // When the backend used a product-specific chart, rec.size is the
+  // seller's own size label (e.g. "39"), which is what the user will
+  // click in the product's size picker. Show that as the primary badge
+  // and relegate the US/UK/EU conversions to the table. Otherwise fall
+  // back to the built-in table's US column.
+  const hasProductSize = rec.size != null && rec.size !== "";
+  const primary = hasProductSize
+    ? escapeHtml(String(rec.size))
+    : `US ${escapeHtml(rec.us)}`;
+  const productCol = hasProductSize
+    ? `<th>Product</th>`
+    : "";
+  const productCell = hasProductSize
+    ? `<td>${escapeHtml(String(rec.size))}</td>`
+    : "";
   card.innerHTML = `
     <h3>Shoes</h3>
     <div class="result-top">
-      <span class="badge size">US ${escapeHtml(rec.us)}</span>
+      <span class="badge size">${primary}</span>
       <span class="status">Foot length ${shoe.foot_length_cm} cm</span>
     </div>
     <table class="conversion-table">
-      <thead><tr><th>Foot (cm)</th><th>US</th><th>UK</th><th>EU</th><th>Asia/CN</th></tr></thead>
+      <thead><tr>${productCol}<th>Foot (cm)</th><th>US</th><th>UK</th><th>EU</th><th>Asia/CN</th></tr></thead>
       <tbody><tr>
-        <td>${rec.foot_cm}</td><td>${rec.us}</td><td>${rec.uk}</td><td>${rec.eu}</td><td>${rec.asia_cn}</td>
+        ${productCell}<td>${rec.foot_cm}</td><td>${rec.us}</td><td>${rec.uk}</td><td>${rec.eu}</td><td>${rec.asia_cn}</td>
       </tr></tbody>
     </table>
     <ul class="explanation">
@@ -315,7 +368,7 @@ function renderProductResult(data, out) {
           <tbody>
             ${chartKeys.map(k => `<tr><td>${escapeHtml(k)}</td>${fields.map(f => {
               const rng = chart[k][f];
-              return `<td>${rng ? rng.map(v => v.toFixed(1)).join(" – ") + " cm" : "—"}</td>`;
+              return `<td>${rng ? rng.map(v => v.toFixed(1)).join(" – ") + " cm" : "-"}</td>`;
             }).join("")}</tr>`).join("")}
           </tbody>
         </table>
@@ -331,9 +384,9 @@ function renderProductResult(data, out) {
   pcard.innerHTML = `
     <h3>Product details</h3>
     <p>
-      <strong>Brand:</strong> ${escapeHtml(p.brand || "—")}
-      &nbsp;·&nbsp; <strong>Category:</strong> ${escapeHtml(p.category || "—")}
-      &nbsp;·&nbsp; <strong>Source:</strong> ${escapeHtml(p.source || "—")}
+      <strong>Brand:</strong> ${escapeHtml(p.brand || "-")}
+      &nbsp;·&nbsp; <strong>Category:</strong> ${escapeHtml(p.category || "-")}
+      &nbsp;·&nbsp; <strong>Source:</strong> ${escapeHtml(p.source || "-")}
     </p>
     ${p.title ? `<p><em>${escapeHtml(p.title)}</em></p>` : ""}
     <div class="chip-row">${fitNotes}${irregularities}</div>

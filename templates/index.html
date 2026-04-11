@@ -1,9 +1,10 @@
 <!doctype html>
 <html lang="en">
 <head>
+  <!-- Author: Bongo Seakhoa | Email: Bongokosa@gmail.com -->
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Size Guide — Shein / Temu / Asian Fashion Sizing Assistant</title>
+  <title>Size Guide: Shein / Temu / Asian Fashion Sizing Assistant</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 </head>
 <body>
@@ -36,11 +37,11 @@
         <div class="intro-card">
           <h3>Before you start</h3>
           <ul>
-            <li>Wear thin clothing — a t-shirt and fitted shorts work best.</li>
+            <li>Wear thin clothing; a t-shirt and fitted shorts work best.</li>
             <li>Stand relaxed in front of a mirror; don't hold your breath or tense up.</li>
             <li>Use a <em>fabric</em> tape measure, not a metal construction tape.</li>
             <li>If you can, ask a second person to help with shoulder and back measurements.</li>
-            <li>Measure twice. If the numbers disagree, use the larger reading — it's safer for fit.</li>
+            <li>Measure twice. If the numbers disagree, use the larger reading; it's safer for fit.</li>
           </ul>
         </div>
         <div class="intro-card">
@@ -49,7 +50,7 @@
             Shein, Temu, Romwe, and Zaful publish their charts in Asian base sizes.
             A "Medium" on Shein is often closer to a US Small, and Temu's shoes can
             run a full size shorter than their label suggests. This tool corrects for
-            those biases using per-brand fit data, so you get the size that fits you —
+            those biases using per-brand fit data, so you get the size that fits you,
             not the size the label predicts.
           </p>
         </div>
@@ -71,7 +72,7 @@
         <label>
           Saved profiles:
           <select id="profile-select">
-            <option value="">— new profile —</option>
+            <option value="">(new profile)</option>
           </select>
         </label>
         <button id="profile-load" type="button">Load</button>
@@ -82,7 +83,7 @@
         <div class="row">
           <label>
             Profile name
-            <input type="text" name="name" required placeholder="e.g. Me — spring 2026">
+            <input type="text" name="name" required placeholder="e.g. Me, spring 2026">
           </label>
           <label>
             Gender (for chart selection)
@@ -98,7 +99,8 @@
           <label>Bust (cm) <input type="number" step="0.1" name="bust"></label>
           <label>Underbust (cm) <input type="number" step="0.1" name="underbust"></label>
           <label>Chest (men) (cm) <input type="number" step="0.1" name="chest"></label>
-          <label>Waist (cm) <input type="number" step="0.1" name="waist"></label>
+          <label>Waist, natural (cm) <input type="number" step="0.1" name="waist"></label>
+          <label>Low waist, jean line (cm) <input type="number" step="0.1" name="low_waist"></label>
           <label>Hip (cm) <input type="number" step="0.1" name="hip"></label>
         </div>
         <div class="row">
@@ -138,7 +140,7 @@
       <h2>Your size in every system</h2>
       <p class="lede">
         Pick a brand and we'll give you the best size across S/M/L, US, UK, EU,
-        Australia, Japan/Asia, Italy and France — adjusted for that brand's
+        Australia, Japan/Asia, Italy and France, adjusted for that brand's
         typical fit bias (runs small vs. runs large).
       </p>
 
@@ -188,7 +190,7 @@
           <label>
             Category hint (optional)
             <select name="category">
-              <option value="">— auto-detect —</option>
+              <option value="">(auto-detect)</option>
               <option value="tops">Tops</option>
               <option value="dresses">Dresses</option>
               <option value="outerwear">Outerwear</option>
@@ -207,14 +209,14 @@
         </div>
 
         <details>
-          <summary>Shein/Temu block direct scraping — paste the product's size chart here for best accuracy</summary>
+          <summary>Shein/Temu block direct scraping: paste the product's size chart here for best accuracy</summary>
           <label>
             Size chart text (copy-paste from the product page)
             <textarea name="pasted_size_chart" rows="6" placeholder="S  Bust 88cm  Waist 68cm  Hip 94cm&#10;M  Bust 92cm  Waist 72cm  Hip 98cm&#10;L  Bust 96cm  Waist 76cm  Hip 102cm"></textarea>
           </label>
           <label>
             Product description / fit notes (optional)
-            <textarea name="pasted_text" rows="4" placeholder="Stretchy fabric, fitted cut, runs small — recommended to size up."></textarea>
+            <textarea name="pasted_text" rows="4" placeholder="Stretchy fabric, fitted cut, runs small, recommended to size up."></textarea>
           </label>
         </details>
 

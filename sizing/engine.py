@@ -6,12 +6,32 @@ registry or parsed from a product page), produce a ranked list of sizes
 with confidence scores, plus conversions into every major sizing system.
 """
 
+# Author: Bongo Seakhoa
+# Email: Bongokosa@gmail.com
+
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass, field
 from typing import Dict, List, Optional, Tuple
 
 from . import charts
+
+
+def _round_half_away(x: float) -> int:
+    """Round to nearest int, ties away from zero.
+
+    Python's built-in ``round`` uses banker's rounding, so ``round(0.5)``
+    is ``0``. That silently drops every half-step shoe bias (e.g. Shein
+    shoes' baseline +0.5) because ``int(round(0.5)) == 0``. We need 0.5
+    to push exactly one row, matching the "half a US size" semantics
+    used in BRAND_FIT_BIAS.
+    """
+    if x > 0:
+        return int(math.floor(x + 0.5))
+    if x < 0:
+        return -int(math.floor(-x + 0.5))
+    return 0
 
 # Measurements that matter most per category, with weights. Weights sum
 # roughly to 1.0 so the resulting score is interpretable as 0–100%.
@@ -56,6 +76,83 @@ FIELD_ALIASES = {
     "chest": ["bust"],
 }
 
+# ---------------------------------------------------------------------------
+# Per-(category, field) asymmetric fit penalties.
+#
+# Each entry is (loose_penalty, tight_penalty). The default is (0.6, 1.2),
+# meaning "too tight" hurts a size's score about twice as much as "too
+# loose". For *bottoms* this default is wrong: a slightly tight waist on
+# men's pants is fixable with a belt or a 1cm waistband stretch, while a
+# loose seat or a too-narrow thigh is not. We invert the asymmetry on
+# the waist axis for bottoms specifically, and tighten the hip/thigh
+# penalties so a baggy seat actually loses points.
+#
+#   * user's value BELOW the chart's lower bound -> garment is LARGER than
+#                                                   the user -> "loose" ->
+#                                                   loose_penalty applies
+#   * user's value ABOVE the chart's upper bound -> garment is SMALLER than
+#                                                   the user -> "tight" ->
+#                                                   tight_penalty applies
+# A higher penalty = score drops faster as you move further out of range.
+# ---------------------------------------------------------------------------
+
+DEFAULT_FIT_PENALTY = (0.6, 1.2)
+
+FIT_PENALTIES: Dict[str, Dict[str, Tuple[float, float]]] = {
+    "tops": {
+        "bust":       (0.6, 1.3),    # tight bust hurts more than loose
+        "shoulder":   (0.5, 1.5),    # narrow shoulder seam = pinching, very bad
+        "waist":      (0.4, 0.8),    # most tops are forgiving on the waist
+        "arm_length": (0.4, 0.9),    # short sleeves can be rolled up; long is fine
+    },
+    "dresses": {
+        "bust":  (0.6, 1.4),         # tight bust on a dress is unwearable
+        "waist": (0.5, 1.1),
+        "hip":   (0.7, 1.5),         # tight hip on a dress = won't slide on
+    },
+    "outerwear": {
+        "bust":       (0.5, 1.0),    # need room over base layers
+        "shoulder":   (0.4, 1.5),    # tight shoulder on a coat ruins it
+        "arm_length": (0.4, 1.0),
+        "waist":      (0.4, 0.8),
+    },
+    "bottoms": {
+        # ---- The big asymmetric one ----
+        # Belt-friendly: a slightly loose waist is fixable, a slightly
+        # tight waist on stretch pants is also fixable. Both penalties
+        # are GENTLE compared to the default.
+        "waist":  (0.45, 0.55),
+        # Hip and thigh must actually fit the body: too small is
+        # unwearable, too big is baggy and ugly. Penalize both halves
+        # but tight much more than loose.
+        "hip":    (0.85, 1.6),
+        "thigh":  (0.7, 1.6),
+        # Inseam: short = high-water (very visible), long = bunches at
+        # the ankle (acceptable, easy to hem).
+        "inseam": (0.3, 1.4),
+    },
+    "underwear": {
+        "waist": (0.6, 1.4),
+        "hip":   (0.6, 1.6),
+    },
+}
+
+
+# ---------------------------------------------------------------------------
+# Per-(category, field) measurement-source overrides.
+#
+# When the user has supplied a more specific body measurement for a given
+# category, prefer it over the chart's nominal field. The classic case:
+# bottoms should be scored against `low_waist` (the iliac-crest / jean
+# waistband line) rather than the natural waist, because that's where the
+# pants actually sit on the body. The natural waist is correct for tops
+# and dresses, so this override is intentionally narrow.
+# ---------------------------------------------------------------------------
+
+CATEGORY_FIELD_SOURCES: Dict[str, Dict[str, str]] = {
+    "bottoms": {"waist": "low_waist"},
+}
+
 
 # ---------------------------------------------------------------------------
 # Data classes
@@ -72,7 +169,8 @@ class Measurements:
     bust: Optional[float] = None           # women
     chest: Optional[float] = None          # men (also populated for women to allow unisex items)
     underbust: Optional[float] = None
-    waist: Optional[float] = None
+    waist: Optional[float] = None          # natural waist (narrowest, just above the navel)
+    low_waist: Optional[float] = None      # iliac-crest / jean-waistband line (optional)
     hip: Optional[float] = None
     shoulder: Optional[float] = None
     neck: Optional[float] = None
@@ -145,35 +243,44 @@ class Recommendation:
 # ---------------------------------------------------------------------------
 
 
-def _score_measurement(value: float, rng: Tuple[float, float]) -> Tuple[float, str]:
+def _score_measurement(
+    value: float,
+    rng: Tuple[float, float],
+    loose_penalty: float = 0.6,
+    tight_penalty: float = 1.2,
+) -> Tuple[float, str]:
     """Score one measurement against one (min, max) range.
 
-    Returns (score, note). Scores above 1.0 are clamped. The function
-    is deliberately asymmetric: being *bigger* than the upper bound is
-    penalised ~2x more than being smaller than the lower bound, because
-    "too tight" is a worse failure than "a bit loose" for most buyers.
+    Returns (score, note). Scores above 1.0 are clamped. The penalties
+    are passed in per-(category, field) so the engine can make different
+    trade-offs for different garment types, e.g. a tight waist on jeans
+    is belt-fixable, but a tight shoulder on a coat is not.
+
+    ``loose_penalty`` applies when the user is *under* the lower bound
+    (garment is bigger than them). ``tight_penalty`` applies when the
+    user is *over* the upper bound (garment is smaller than them).
     """
     lo, hi = rng
     width = max(hi - lo, 0.01)
 
     if lo <= value <= hi:
-        # Inside range — give full credit, mild preference for being
+        # Inside range: give full credit, mild preference for being
         # nearer the upper bound (more room across the shoulders/bust).
         position = (value - lo) / width              # 0 at lo, 1 at hi
         comfort = 1.0 - abs(position - 0.55) * 0.10  # tiny bonus for 55%
         return comfort, "fits"
 
     if value < lo:
-        # Garment too large. Tolerance equal to one full range width.
+        # Garment too large.
         slack = lo - value
-        score = max(0.0, 1.0 - (slack / width) * 0.6)
+        score = max(0.0, 1.0 - (slack / width) * loose_penalty)
         if slack < width * 0.4:
             return score, "slightly loose"
         return score, "loose"
 
     # value > hi: garment too small / tight
     overflow = value - hi
-    score = max(0.0, 1.0 - (overflow / width) * 1.2)
+    score = max(0.0, 1.0 - (overflow / width) * tight_penalty)
     if overflow < width * 0.3:
         return score, "slightly tight"
     if overflow < width * 0.7:
@@ -188,6 +295,8 @@ def _score_size(
     category: str,
 ) -> SizeMatch:
     weights = CATEGORY_WEIGHTS.get(category, CATEGORY_WEIGHTS["tops"])
+    penalties = FIT_PENALTIES.get(category, {})
+    sources = CATEGORY_FIELD_SOURCES.get(category, {})
     total_weight = 0.0
     weighted_score = 0.0
     notes: List[str] = []
@@ -201,14 +310,36 @@ def _score_size(
                 rng = size_rules.get(alt)
                 if rng is not None:
                     break
-        user_val = m.get(field_name)
+
+        # Per-category measurement-source override. For bottoms,
+        # CATEGORY_FIELD_SOURCES says "score waist against the user's
+        # low_waist instead of natural waist". If the override field is
+        # missing on the user, fall back to the nominal field so we
+        # never silently lose a measurement.
+        source_field = sources.get(field_name)
+        used_source: Optional[str] = None
+        if source_field is not None:
+            override_val = m.get(source_field)
+            if override_val is not None:
+                user_val = override_val
+                used_source = source_field
+            else:
+                user_val = m.get(field_name)
+        else:
+            user_val = m.get(field_name)
+
         if rng is None or user_val is None:
             continue
-        s, note = _score_measurement(user_val, rng)
+
+        loose_p, tight_p = penalties.get(field_name, DEFAULT_FIT_PENALTY)
+        s, note = _score_measurement(user_val, rng, loose_p, tight_p)
         weighted_score += s * weight
         total_weight += weight
         if note != "fits":
-            notes.append(f"{field_name}: {note}")
+            label = field_name
+            if used_source:
+                label = f"{field_name} (using your {used_source.replace('_', ' ')})"
+            notes.append(f"{label}: {note}")
 
     if total_weight == 0:
         return SizeMatch(size=size_name, score=0.0, raw_score=0.0,
@@ -224,28 +355,41 @@ def _score_size(
 
 
 def _apply_bias(matches: List[SizeMatch], size_order: List[str], bias_steps: float) -> List[SizeMatch]:
-    """Shift scores so that 'runs small' brands recommend a larger size.
+    """Shift scores so a biased brand ends up recommending a different size.
 
-    We do this by redistributing score weight from size N to size N+bias.
-    bias_steps of 0.8 means ~80% of the current size's weight leaks into
-    the next size up.
+    Each size's score lands at float-position ``i + bias_steps`` and is
+    split linearly between the two neighbouring integer indices. A bias
+    of ``+0.8`` means "80% of the score moves one size up, 20% stays
+    where it is"; a bias of ``-0.5`` means "50% moves one size down,
+    50% stays". Off-the-edge mass is pinned to the nearest edge size;
+    we explicitly do NOT double-count it the way a naive
+    ``min(i+1, len-1)`` would (which used to inflate XXL on charts that
+    lacked a 3XL row, breaking the bottoms recommendation), and for
+    negative bias we clamp to index 0 rather than letting ``int(-0.5)``
+    truncate toward zero (which silently turned a "runs large"
+    adjustment into a no-op).
     """
     if not bias_steps:
         return matches
 
     score_map = {m.size: m.score for m in matches}
     shifted = {s: 0.0 for s in size_order}
-
-    whole = int(bias_steps)
-    frac = bias_steps - whole
+    last = len(size_order) - 1
 
     for i, size in enumerate(size_order):
         base_score = score_map.get(size, 0.0)
-        target_index = min(i + whole, len(size_order) - 1)
-        spill_index = min(i + whole + 1, len(size_order) - 1)
-
-        shifted[size_order[target_index]] += base_score * (1 - frac)
-        shifted[size_order[spill_index]] += base_score * frac
+        dest = i + bias_steps
+        if dest <= 0:
+            shifted[size_order[0]] += base_score
+            continue
+        if dest >= last:
+            shifted[size_order[last]] += base_score
+            continue
+        lower = int(dest)                    # floor, since dest > 0 here
+        upper = lower + 1
+        frac = dest - lower                  # in [0, 1)
+        shifted[size_order[lower]] += base_score * (1 - frac)
+        shifted[size_order[upper]] += base_score * frac
 
     result = []
     for m in matches:
@@ -259,18 +403,28 @@ def _apply_bias(matches: List[SizeMatch], size_order: List[str], bias_steps: flo
 # ---------------------------------------------------------------------------
 
 
-def _build_conversion(gender: str, letter_size: str) -> Dict[str, str]:
-    """Look up the US/UK/EU/etc. equivalents of a letter size."""
-    table = charts.WOMEN_SIZE_CONVERSIONS if gender == "women" else charts.MEN_SIZE_CONVERSIONS
-    headers_women = ["letter", "us", "uk", "eu", "au", "jp_asia", "it", "fr"]
-    headers_men = ["letter", "us_chest_in", "eu", "uk", "jp"]
-    headers = headers_women if gender == "women" else headers_men
+def _build_conversion(gender: str, letter_size: str, category: str) -> Dict[str, str]:
+    """Look up the US/UK/EU/etc. equivalents of a letter size.
 
+    Routes to a category-specific table so bottoms get waist-inch labels
+    (e.g. "W34") and tops get chest/bust-inch labels (e.g. 42" chest),
+    rather than the old single-table approach which accidentally used
+    the men's chest-inch column for bottoms and underwear.
+    """
+    family = charts.CATEGORY_FAMILY.get(category, "tops")
+    key = (gender, family)
+    entry = charts.CONVERSION_TABLES.get(key)
+    if not entry:
+        # Fallback for any unexpected (gender, family) combo: use tops.
+        entry = charts.CONVERSION_TABLES.get((gender, "tops"))
+    if not entry:
+        return {"letter": letter_size}
+
+    table, headers = entry
     for row in table:
         if row[0] == letter_size:
             return dict(zip(headers, row))
 
-    # Fall back: best-effort with nearest letter ordering.
     return {"letter": letter_size}
 
 
@@ -311,6 +465,11 @@ def recommend(
     for key in list(relevant_keys):
         for alt in FIELD_ALIASES.get(key, []):
             relevant_keys.add(alt)
+    # Category-specific source overrides count as relevant inputs too.
+    # Bottoms, for example, scores against low_waist when it is present,
+    # so a user who fills in ONLY low_waist should still qualify.
+    for source_field in CATEGORY_FIELD_SOURCES.get(category, {}).values():
+        relevant_keys.add(source_field)
     if not any(measurements.get(k) is not None for k in relevant_keys):
         return Recommendation(
             category=category, brand=brand, best_size="insufficient_data",
@@ -331,6 +490,20 @@ def recommend(
     #     product-specific chart, which already reflects garment reality)
     #   * product text bias ("runs small", etc.) is always applied
     brand_bias = charts.get_bias(brand, category) if custom_chart is None else 0.0
+
+    # If the user supplied a more specific measurement source for this
+    # category (e.g. low_waist for bottoms), the user input and the chart
+    # are now aligned at the same anatomical landmark, so the empirical
+    # "users undermeasure on natural waist" component of the brand bias
+    # is no longer needed. Halve the brand bias in that case.
+    sources = CATEGORY_FIELD_SOURCES.get(category, {})
+    override_in_use = any(
+        source_field and measurements.get(source_field) is not None
+        for source_field in sources.values()
+    )
+    if override_in_use and brand_bias:
+        brand_bias *= 0.5
+
     total_bias = brand_bias + extra_bias
 
     if total_bias:
@@ -347,7 +520,7 @@ def recommend(
     ranked = _tiebreak_by_bmi(ranked, size_order, measurements)
     best = ranked[0]
 
-    # Fit verdict — compare best-after-bias index against best-before-bias
+    # Fit verdict: compare best-after-bias index against best-before-bias
     # index. Sort by raw_score (frozen before bias) rather than .score,
     # since _apply_bias mutates .score in place on the same objects.
     pre_ranked = sorted(raw_matches, key=lambda x: x.raw_score, reverse=True)
@@ -356,16 +529,16 @@ def recommend(
     post_idx = size_order.index(best.size) if best.size in size_order else 0
 
     if post_idx > pre_idx:
-        verdict = "runs small — we sized you up"
+        verdict = "runs small, we sized you up"
     elif post_idx < pre_idx:
-        verdict = "runs large — we sized you down"
+        verdict = "runs large, we sized you down"
     else:
         # No size change, but if the total bias is non-zero we can still
         # report the directional advisory the inputs demanded.
         if extra_bias >= 0.5:
-            verdict = "runs small — fit notes advise sizing up"
+            verdict = "runs small, fit notes advise sizing up"
         elif extra_bias <= -0.5:
-            verdict = "runs large — fit notes advise sizing down"
+            verdict = "runs large, fit notes advise sizing down"
         else:
             verdict = "true to size"
 
@@ -400,7 +573,7 @@ def recommend(
     if length_advisory:
         explanation.append(length_advisory)
 
-    conversions = _build_conversion(measurements.gender, best.size)
+    conversions = _build_conversion(measurements.gender, best.size, category)
 
     return Recommendation(
         category=category,
@@ -452,13 +625,22 @@ def _tiebreak_by_bmi(
         return ranked
 
     swap = False
+    direction = ""
     if bmi >= 24 and second_idx > top_idx:
         swap = True
+        direction = "up"
     elif bmi <= 19 and second_idx < top_idx:
         swap = True
+        direction = "down"
 
     if swap:
-        top.fit_notes.append(f"tiebreaker: BMI {bmi:.1f} nudged up/down to {second.size}")
+        # The note must attach to the NEW winner (second), not top;
+        # after the swap below, top is the demoted size and we don't
+        # want the "why we chose this" line surfacing on the loser.
+        second.fit_notes.append(
+            f"tiebreaker: BMI {bmi:.1f} nudged recommendation "
+            f"{direction} from {top.size} to {second.size}"
+        )
         ranked = [second, top] + ranked[2:]
     return ranked
 
@@ -471,7 +653,7 @@ def _length_advisory(m: Measurements, category: str) -> Optional[str]:
         return None
     if m.height < 155:
         return (
-            f"Length note: at {m.height:.0f} cm you're on the petite side — "
+            f"Length note: at {m.height:.0f} cm you're on the petite side; "
             "dresses and long coats that fit a 165 cm model will read ~10 cm longer on you. "
             "Prefer 'petite' or 'mini' labels where offered."
         )
@@ -485,7 +667,7 @@ def _length_advisory(m: Measurements, category: str) -> Optional[str]:
 
 
 # ---------------------------------------------------------------------------
-# Shoes — separate engine, because foot length is a direct lookup
+# Shoes: separate engine, because foot length is a direct lookup
 # ---------------------------------------------------------------------------
 
 
@@ -540,9 +722,10 @@ def recommend_shoes(
             return {"error": "The product chart has no foot-length entries."}
 
         # Apply extra_bias (from detected product text like "runs small").
+        push = 0
         if extra_bias:
             idx = [r[0] for r in rows].index(chosen[0])
-            push = int(round(extra_bias))
+            push = _round_half_away(extra_bias)
             idx = max(0, min(len(rows) - 1, idx + push))
             chosen = rows[idx]
 
@@ -570,19 +753,24 @@ def recommend_shoes(
             f"that range to size {size_name} (foot range {lo:.1f}–{hi:.1f} cm)."
         ]
         if extra_bias:
-            notes.append(
-                f"Product fit note detected — adjusted by {int(round(extra_bias))} size step(s)."
-            )
+            if push:
+                notes.append(
+                    f"Product fit note detected: adjusted by {push} size step(s)."
+                )
+            else:
+                notes.append(
+                    "Product fit note detected, but it did not change the final chart row."
+                )
         if measurements.foot_width:
             width_bucket = _classify_width(measurements.foot_width, measurements.gender)
             if width_bucket in ("wide", "xwide"):
                 notes.append(
-                    "Your foot width reads as wide — many Asian-retailer shoes are built on "
+                    "Your foot width reads as wide; many Asian-retailer shoes are built on "
                     "narrow lasts, so you may still want to size up half a size."
                 )
             elif width_bucket == "narrow":
                 notes.append(
-                    "Your foot width reads as narrow — lace-ups and ankle-strap styles will give the best hold."
+                    "Your foot width reads as narrow; lace-ups and ankle-strap styles will give the best hold."
                 )
         return {
             "brand": brand,
@@ -612,9 +800,10 @@ def recommend_shoes(
     if chosen_index is None:
         chosen_index = len(table) - 1
 
-    # Bias push (fractional steps → round up when over 0.5).
-    push = int(round(bias))
-    target = min(chosen_index + push, len(table) - 1)
+    # Bias push in whole table rows. Rounded away from zero so a
+    # half-step bias (e.g. Shein's +0.5) still shifts by one row.
+    push = _round_half_away(bias)
+    target = max(0, min(chosen_index + push, len(table) - 1))
     chosen_row = table[target]
 
     headers = ["foot_cm", "us", "uk", "eu", "asia_cn"]
@@ -636,20 +825,20 @@ def recommend_shoes(
             reason.append("product fit notes say runs small")
         notes.append(
             (" and ".join(reason) or "bias").capitalize()
-            + f" — recommended size bumped up by {push}."
+            + f"; recommended size bumped up by {push}."
         )
     elif push < 0:
         notes.append(
-            f"Product fit notes say runs large — recommended size bumped down by {abs(push)}."
+            f"Product fit notes say runs large; recommended size bumped down by {abs(push)}."
         )
     if width_bucket == "wide" or width_bucket == "xwide":
         notes.append(
-            "Your foot width reads as wide — many Asian-retailer shoes are built on "
+            "Your foot width reads as wide; many Asian-retailer shoes are built on "
             "narrow lasts, so prefer open-toe or strappy styles where possible, or size up half a size extra."
         )
     elif width_bucket == "narrow":
         notes.append(
-            "Your foot width reads as narrow — lace-ups and ankle-strap styles will give the best hold."
+            "Your foot width reads as narrow; lace-ups and ankle-strap styles will give the best hold."
         )
 
     return {
@@ -664,7 +853,7 @@ def recommend_shoes(
 
 
 # ---------------------------------------------------------------------------
-# Bra sizing — done from underbust + bust
+# Bra sizing: done from underbust + bust
 # ---------------------------------------------------------------------------
 
 

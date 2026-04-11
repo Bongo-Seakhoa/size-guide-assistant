@@ -16,6 +16,9 @@ POST /api/product              → analyze a product URL (or pasted chart)
 POST /api/product/recommend    → analyze + recommend in a single call
 """
 
+# Author: Bongo Seakhoa
+# Email: Bongokosa@gmail.com
+
 from __future__ import annotations
 
 import os
@@ -51,21 +54,25 @@ store = ProfileStore(PROFILE_PATH)
 
 
 # ---------------------------------------------------------------------------
-# Measurement guide — the educational content served to the frontend
+# Measurement guide: the educational content served to the frontend
 # ---------------------------------------------------------------------------
 
 MEASUREMENT_GUIDE = [
     {
         "key": "bust",
         "label": "Bust (women) / Chest (men)",
-        "why": "Determines the main torso size for tops, dresses, and outerwear.",
+        "why": "Determines the main torso size for tops, dresses, and outerwear. The single most important measurement above the waist.",
         "how": [
-            "Stand upright, relaxed, arms at your sides.",
-            "Wrap a soft tape measure around the fullest part of your bust/chest.",
-            "Keep the tape parallel to the floor and not pressed into the skin.",
-            "Breathe normally, then read the measurement at the front.",
+            "Stand upright, relaxed, arms hanging at your sides, and don't flex or puff out your chest.",
+            "Wrap the tape around your torso at the FULLEST part: for women that's across the nipples; for men it's usually 1–2 cm above the nipples, across the widest part of the pectorals.",
+            "Pass the tape flat across the back at the SAME height all the way around. Use a mirror or have someone check that the tape is level, not riding up or sagging down anywhere.",
+            "The tape should rest gently against the skin, not press in. Breathe normally, exhale lightly, then read the number where the tape meets at the front.",
         ],
-        "tips": "If you wear a bra, measure while wearing a non-padded one. Record in cm.",
+        "tips": (
+            "Sanity check: a typical adult bust/chest is roughly equal to your height in cm minus 60 to 75 "
+            "(e.g. at 170 cm, expect ~95–110 cm). If your number is far below that, you're probably measuring "
+            "under the chest instead of across the fullest point. Women: wear a regular non-padded bra."
+        ),
         "applies_to": ["women", "men"],
     },
     {
@@ -73,11 +80,15 @@ MEASUREMENT_GUIDE = [
         "label": "Underbust (bra band)",
         "why": "Used for bra band sizing and for any bust-darted tops.",
         "how": [
-            "Wrap the tape directly under the bust, where a bra band would sit.",
-            "Keep the tape snug but not tight — you should be able to fit two fingers.",
-            "Make sure it is level all the way around.",
+            "Wrap the tape directly under the bust, in the crease where the breast tissue ends and a bra band would sit.",
+            "Pull the tape SNUG, tighter than for the bust measurement. A bra band needs to grip, so this should feel firm but still allow you to slide one finger underneath.",
+            "Make sure the tape is level all the way around the back at the same height.",
+            "Exhale before reading the number.",
         ],
-        "tips": "Round to the nearest whole cm. Commonly 5–10 cm less than bust.",
+        "tips": (
+            "Sanity check: underbust is normally 5–15 cm smaller than the bust. "
+            "Round to the nearest whole cm."
+        ),
         "applies_to": ["women"],
     },
     {
@@ -85,12 +96,33 @@ MEASUREMENT_GUIDE = [
         "label": "Natural waist",
         "why": "Drives the fit of bottoms, dresses, and fitted tops.",
         "how": [
-            "Find the narrowest part of your torso, usually just above the navel.",
-            "Bend sideways — the point where your body creases is your natural waist.",
-            "Wrap the tape horizontally at that point, with the tape snug.",
-            "Relax your stomach — do not pull it in.",
+            "Find the narrowest point of your torso. It is usually 2–4 cm ABOVE the navel, NOT at the navel and NOT at the belly's widest point.",
+            "Method to locate it: stand straight, then bend sideways at the waist. The horizontal crease that forms is your natural waist.",
+            "Wrap the tape horizontally around that point. Keep it parallel to the floor all the way around.",
+            "Stand normally and relax your stomach; do NOT suck in. Breathe out lightly, then read the number.",
         ],
-        "tips": "If you cannot find a 'narrowest' point, measure 2–3 cm above the navel.",
+        "tips": (
+            "Sanity check: for most adults the waist is smaller than the hip. If your waist comes out "
+            "BIGGER than your hip, you've almost certainly measured the belly's widest point instead "
+            "of the natural waist; go back up to just above the navel."
+        ),
+        "applies_to": ["women", "men"],
+    },
+    {
+        "key": "low_waist",
+        "label": "Low waist (jean line)",
+        "why": "Where pants and jeans actually sit on your body (usually 5–10 cm below the natural waist). Critical for bottoms sizing because brand size charts often label this 'waist' even though it's measured at the iliac crest, not the navel.",
+        "how": [
+            "Find the top of your hip bones: press your fingers into your sides just below the natural waist and feel for the bony ridge of the iliac crest. That's the line where the waistband of jeans, chinos, and most low/mid-rise pants will sit.",
+            "Wrap the tape horizontally around your body at that level, passing across the top of the hip bones at the front and the small of your back at the rear.",
+            "Keep the tape parallel to the floor. Stand normally; do NOT suck in.",
+            "Read the number where the tape meets at the front.",
+        ],
+        "tips": (
+            "Sanity check: low waist is typically 4–10 cm LARGER than your natural waist (because the "
+            "torso flares out toward the hips). If it comes out smaller than your natural waist, you've "
+            "slid the tape too high; drop it 2–3 cm and retake."
+        ),
         "applies_to": ["women", "men"],
     },
     {
@@ -98,34 +130,50 @@ MEASUREMENT_GUIDE = [
         "label": "Hip",
         "why": "Drives the fit of bottoms, bodycon dresses, and high-rise items.",
         "how": [
-            "Stand with feet together.",
-            "Measure around the fullest part of your hips/seat — usually 18–23 cm below the waist.",
-            "Keep the tape level front-to-back.",
+            "Stand with feet together (this matters; feet apart shrinks the reading).",
+            "Wrap the tape around the FULLEST part of your hips and seat. For most people that's 18–23 cm below the natural waist, at the widest point of the buttocks.",
+            "Check yourself in a side mirror: the tape should pass over the most prominent point of your seat at the back, not above it.",
+            "Keep the tape level front-to-back and side-to-side. Read the number at the front.",
         ],
-        "tips": "If in doubt, slide the tape up and down and record the *largest* reading.",
+        "tips": (
+            "Sanity check: hip should always be EQUAL TO or LARGER than your waist. If your hip "
+            "comes out smaller, slide the tape down 2–3 cm at a time until the reading stops growing. "
+            "that's the true fullest point."
+        ),
         "applies_to": ["women", "men"],
     },
     {
         "key": "shoulder",
         "label": "Shoulder width",
-        "why": "Critical for shirts, jackets, and structured tops — too narrow and the sleeve caps pinch.",
+        "why": "Critical for shirts, jackets, and structured tops: too narrow and the sleeve caps pinch; too wide and the seam drops down your upper arm.",
         "how": [
-            "Stand straight, arms relaxed.",
-            "Have a friend measure across the back from the outer tip of one shoulder to the other.",
-            "The tape should follow the curve of the upper back, not sag straight across.",
+            "Stand straight with arms relaxed at your sides.",
+            "Locate the bony point on each side where your shoulder meets your arm: press your finger down on top of your shoulder until you feel the hard edge of bone (the acromion). This is the SAME point that the shoulder seam of a well-fitting shirt sits on.",
+            "Have a helper measure across your upper BACK between those two points, following the natural curve of your back (not sagging straight across like a chord). The tape should rest on the skin, not float.",
+            "Solo method: stand with your back against a wall. Mark the wall at each shoulder bone with a sticky note, step away, and measure the distance between the marks.",
         ],
-        "tips": "If measuring alone, use a wall and mark each shoulder edge, then measure the distance.",
+        "tips": (
+            "Sanity check: shoulder width is typically 22–28% of your height (at 170 cm, expect ~38–48 cm). "
+            "If it's much larger, you're measuring all the way out to the deltoid muscle bulge instead of "
+            "to the bone."
+        ),
         "applies_to": ["women", "men"],
     },
     {
         "key": "arm_length",
         "label": "Arm length (sleeve)",
-        "why": "Needed for long-sleeve tops, jackets, and especially structured blazers.",
+        "why": "Needed for long-sleeve tops, jackets, and especially structured blazers. Garment makers measure this from the shoulder seam, not from the neck.",
         "how": [
-            "Slightly bend your arm at the elbow.",
-            "Measure from the shoulder bone, down the outside of the arm, past the elbow, to the wrist bone.",
+            "Stand straight. Bend the arm you're measuring slightly (about 15°) at the elbow, the same angle the arm rests in naturally when you stand. A fully straight arm gives a shorter, wrong reading.",
+            "Find your starting point: the SAME bony shoulder tip you used for the shoulder-width measurement (the acromion, where shoulder meets arm). NOT the side of your neck and NOT the collarbone.",
+            "Run the tape from that bony point, down the OUTSIDE of the upper arm, over the point of the elbow, and continue down the outside of the forearm to the wrist bone (the bump on the pinky side of the wrist).",
+            "Stop at the wrist bone. Do NOT continue onto the back of the hand.",
         ],
-        "tips": "Use the arm you write with — it's usually slightly longer.",
+        "tips": (
+            "Sanity check: arm length is typically 33–37% of your height (at 170 cm, expect ~57–63 cm). "
+            "If you're getting a number 10+ cm above that, you're either starting at the neck or "
+            "ending at your knuckles. Use the arm you write with; it's usually 0.5–1 cm longer."
+        ),
         "applies_to": ["women", "men"],
     },
     {
@@ -133,22 +181,28 @@ MEASUREMENT_GUIDE = [
         "label": "Neck",
         "why": "Used for collared shirts and turtlenecks.",
         "how": [
-            "Wrap the tape around the base of your neck where a shirt collar sits.",
-            "Keep it snug but leave room for one finger between tape and skin.",
+            "Stand normally and look straight ahead; don't tilt your head up or down.",
+            "Wrap the tape around the base of your neck, just above the collarbones, where a dress-shirt collar would sit.",
+            "Keep the tape snug against the skin but not tight; you should be able to slide one finger comfortably between the tape and your neck.",
+            "Read the measurement where the tape meets at the front.",
         ],
-        "tips": "Round up to the nearest 0.5 cm for comfort.",
+        "tips": "Round UP to the nearest 0.5 cm for comfort; collars do not stretch.",
         "applies_to": ["women", "men"],
     },
     {
         "key": "inseam",
         "label": "Inseam (inner leg)",
-        "why": "Drives trouser and jean length.",
+        "why": "Drives trouser and jean length. This is the most reliable way to predict where pants will land on you.",
         "how": [
-            "Stand straight with feet slightly apart.",
-            "Measure from the crotch seam of a well-fitting pair of pants down to the ankle bone.",
-            "If measuring on your body, measure the inside of the leg from crotch to where you want the hem to land.",
+            "Easiest and most accurate method: take a pair of pants that fit you well in the length, lay them flat on a table, and measure along the INSIDE seam from the crotch point down to the bottom hem. Record that number.",
+            "On-body method: stand straight, feet a few cm apart, wearing thin clothing. Place one end of the tape at the very top of your inner thigh (where the crotch seam of pants would sit) and run it straight down the inside of your leg.",
+            "Stop at the ANKLE BONE, the bony bump on the inside of your ankle. Do not stop at the floor and do not stop where you currently like your hems to land.",
         ],
-        "tips": "Alternatively: lay a pair of pants flat and measure along the inside seam.",
+        "tips": (
+            "Sanity check: inseam is typically 44–48% of your height (at 170 cm, expect ~75–82 cm). "
+            "If your number is much shorter, you probably stopped at the calf or measured a pair of "
+            "cropped pants."
+        ),
         "applies_to": ["women", "men"],
     },
     {
@@ -156,9 +210,15 @@ MEASUREMENT_GUIDE = [
         "label": "Outseam (outer leg)",
         "why": "Used for skirt length, leggings, and high-rise bottoms.",
         "how": [
-            "Measure from your natural waist down the outside of the leg to the ankle bone.",
+            "Stand straight, feet together.",
+            "Place one end of the tape at your natural waist (the same point you used for the waist measurement, just above the navel).",
+            "Run the tape straight down the OUTSIDE of your leg, past the hip and knee.",
+            "Stop at the ankle bone, the bony bump on the OUTSIDE of your ankle.",
         ],
-        "tips": "Outseam minus inseam is roughly the rise of the pants.",
+        "tips": (
+            "Sanity check: outseam is typically 58–62% of your height (at 170 cm, expect ~99–105 cm). "
+            "Outseam minus inseam should be roughly 22–28 cm (this difference is the rise of your pants)."
+        ),
         "applies_to": ["women", "men"],
     },
     {
@@ -166,56 +226,65 @@ MEASUREMENT_GUIDE = [
         "label": "Thigh",
         "why": "Drives the fit of skinny jeans, pencil skirts, and high-cut shorts.",
         "how": [
-            "Stand with feet shoulder-width apart.",
-            "Measure around the fullest part of the thigh, just below the crotch.",
+            "Stand with feet shoulder-width apart and weight evenly on both legs (this matters; shifting weight changes the reading by 1–2 cm).",
+            "Wrap the tape horizontally around the FULLEST part of one thigh. For most people that's right at the top, just below where the leg meets the body.",
+            "Keep the tape level all the way around; don't let it angle down at the back.",
         ],
-        "tips": "Measure both thighs and use the larger of the two.",
+        "tips": "Measure both thighs and record the LARGER of the two; most people aren't perfectly symmetrical.",
         "applies_to": ["women", "men"],
     },
     {
         "key": "height",
         "label": "Height",
-        "why": "Used for length-sensitive items (dresses, trench coats, maxi skirts).",
+        "why": "Used for length-sensitive items (dresses, trench coats, maxi skirts) and for sanity-checking your other measurements.",
         "how": [
-            "Stand flat against a wall without shoes.",
-            "Mark the top of your head on the wall with a level object.",
-            "Measure from the floor to the mark.",
+            "Take off your shoes and stand with your back, heels, and head all touching a wall.",
+            "Look straight ahead; don't tilt your chin up.",
+            "Place a flat, level object (a hardcover book works) on top of your head so it touches the wall, and mark the wall along the bottom edge of the object.",
+            "Step away and measure from the floor up to the mark in cm.",
         ],
-        "tips": "Record in cm. Helpful even if you do not enter other measurements.",
+        "tips": "Record in cm. Even if you skip other measurements, this one is worth filling in; every other ratio in this guide cross-checks against it.",
         "applies_to": ["women", "men"],
     },
     {
         "key": "weight",
         "label": "Weight",
-        "why": "Used as a secondary sanity check when multiple sizes score similarly.",
+        "why": "Used as a secondary tiebreaker when two sizes score very close together.",
         "how": [
-            "Weigh yourself in light clothing, first thing in the morning.",
+            "Weigh yourself in light clothing, ideally first thing in the morning before eating, after using the bathroom.",
         ],
-        "tips": "Record in kg. Weight alone is not a sizing signal — we use it only as a tiebreaker.",
+        "tips": "Record in kg. Weight alone is not a sizing signal; we use it only to break ties between sizes that are within ~3% of each other.",
         "applies_to": ["women", "men"],
     },
     {
         "key": "foot_length",
         "label": "Foot length",
-        "why": "The single most important shoe measurement.",
+        "why": "The single most important shoe measurement. Always more reliable than your usual shoe size, which varies by brand.",
         "how": [
-            "Place a piece of paper flat against a wall.",
-            "Stand with your heel touching the wall and the paper under your foot.",
-            "Mark the tip of your longest toe on the paper.",
-            "Measure from the wall edge of the paper to the mark in cm.",
+            "Place a piece of paper flat on a hard floor with one short edge pressed against a wall.",
+            "Stand on the paper with your heel touching the wall. Put your full weight on that foot; feet spread under load, so a seated measurement reads short.",
+            "Have a helper mark the paper at the very tip of your LONGEST toe (this isn't always the big toe; check both).",
+            "Step off and measure the straight-line distance from the wall edge of the paper to the mark, in cm.",
         ],
-        "tips": "Measure both feet in the late afternoon (when feet are largest) and use the longer reading.",
+        "tips": "Measure both feet in the late afternoon (feet swell during the day) and use the LONGER of the two readings. Round up to the nearest 0.5 cm.",
         "applies_to": ["women", "men"],
     },
     {
         "key": "foot_width",
         "label": "Foot width (ball)",
-        "why": "Helps decide between narrow/regular/wide shoes and predicts comfort in closed-toe styles.",
+        "why": "Helps decide between narrow/regular/wide shoes and predicts comfort in closed-toe styles. Critical for Asian-retailer shoes, which are usually built on narrow lasts.",
         "how": [
-            "While standing, wrap a tape around the widest part of your foot — typically across the ball of the foot, just behind the toes.",
-            "Read the measurement in cm.",
+            "Stand on the same piece of paper you used for the foot-length measurement, full weight on the foot.",
+            "Locate the BALL of your foot: that's the widest part, just behind the toes, where the foot would naturally bend if you raised your heel.",
+            "With a pen held VERTICAL, mark the paper at the leftmost edge and the rightmost edge of the foot at that ball line.",
+            "Step off and measure the STRAIGHT-LINE distance between those two marks in cm. This is a width, not a circumference; do NOT wrap the tape around the foot.",
         ],
-        "tips": "Asian-retailer shoes are often built on narrow lasts — if you measure wide, size up half a size.",
+        "tips": (
+            "Sanity check: foot width is typically 7.5–11 cm. If your number is anywhere near 20+ cm, "
+            "you measured the circumference (around the foot) instead of the straight-line width across "
+            "it. If your width is more than ~40% of your foot length, you're in the 'wide' bracket and "
+            "should size up half a size in closed-toe styles."
+        ),
         "applies_to": ["women", "men"],
     },
 ]
@@ -234,6 +303,7 @@ def _measurements_from_request(payload: dict) -> Measurements:
         chest=_float(m.get("chest")),
         underbust=_float(m.get("underbust")),
         waist=_float(m.get("waist")),
+        low_waist=_float(m.get("low_waist")),
         hip=_float(m.get("hip")),
         shoulder=_float(m.get("shoulder")),
         neck=_float(m.get("neck")),
@@ -340,7 +410,7 @@ def api_profiles_delete(name):
 
 
 # ---------------------------------------------------------------------------
-# Recommendations — profile mode (no URL)
+# Recommendations: profile mode (no URL)
 # ---------------------------------------------------------------------------
 
 
@@ -361,7 +431,7 @@ def api_recommend():
 
 @app.route("/api/recommend/all", methods=["POST"])
 def api_recommend_all():
-    """Recommend across every category in one call — a one-page profile overview."""
+    """Recommend across every category in one call: a one-page profile overview."""
     payload = request.get_json(force=True) or {}
     brand = payload.get("brand", "generic")
 
@@ -429,18 +499,18 @@ def api_product_recommend():
     """One-shot: analyze a product and pick a size in the same call.
 
     Load the user's measurements *first* so we can pass their gender as
-    a hint to analyze() and never clobber it afterward — see Finding #4.
+    a hint to analyze() and never clobber it afterward (see Finding #4).
     """
     payload = request.get_json(force=True) or {}
 
-    # Step 1 — load the authoritative measurements (and therefore gender)
+    # Step 1: load the authoritative measurements (and therefore gender)
     # from the saved profile, or from the inline request body.
     measurements = (
         _load_measurements_from_profile(payload.get("profile_name"))
         or _measurements_from_request(payload)
     )
 
-    # Step 2 — analyze the product with the user's gender as a hint so
+    # Step 2: analyze the product with the user's gender as a hint so
     # category detection picks up men's jackets vs women's blazers etc.
     info = product_mod.analyze(
         url=payload.get("url"),
@@ -450,10 +520,10 @@ def api_product_recommend():
         hint_gender=measurements.gender,
     )
 
-    # The profile's gender is authoritative — we do NOT overwrite
+    # The profile's gender is authoritative. We do NOT overwrite
     # measurements.gender from info.gender (that was the bug).
 
-    # Shoes — dedicated engine, supports product-specific foot-length charts.
+    # Shoes: dedicated engine, supports product-specific foot-length charts.
     if info.category == "shoes":
         # Only pass the parsed chart if it actually looks like a shoe chart.
         shoe_chart = info.size_chart if product_mod.is_shoe_chart(info.size_chart) else None

@@ -10,8 +10,11 @@ of the 2024-2025 seasons. These retailers update charts frequently and
 per-product, so the engine also supports product-specific overrides.
 """
 
+# Author: Bongo Seakhoa
+# Email: Bongokosa@gmail.com
+
 # ---------------------------------------------------------------------------
-# WOMEN — TOPS / DRESSES / OUTERWEAR (uses bust, waist, hip, shoulder)
+# WOMEN: TOPS / DRESSES / OUTERWEAR (uses bust, waist, hip, shoulder)
 # ---------------------------------------------------------------------------
 
 SHEIN_WOMEN_TOPS = {
@@ -26,7 +29,7 @@ SHEIN_WOMEN_TOPS = {
     "4XL": {"bust": (120, 128), "waist": (100, 108), "hip": (126, 134), "shoulder": (45, 46.5)},
 }
 
-# Temu women's generic chart — slightly tighter than Shein in the bust.
+# Temu women's generic chart: slightly tighter than Shein in the bust.
 TEMU_WOMEN_TOPS = {
     "XS":  {"bust": (80, 84), "waist": (60, 64), "hip": (86, 90), "shoulder": (35.5, 36.5)},
     "S":   {"bust": (84, 88), "waist": (64, 68), "hip": (90, 94), "shoulder": (36.5, 37.5)},
@@ -38,7 +41,7 @@ TEMU_WOMEN_TOPS = {
 }
 
 # ---------------------------------------------------------------------------
-# WOMEN — BOTTOMS (pants/skirts — waist, hip, thigh, inseam are key)
+# WOMEN: BOTTOMS (pants/skirts, waist, hip, thigh, inseam are key)
 # ---------------------------------------------------------------------------
 
 SHEIN_WOMEN_BOTTOMS = {
@@ -62,19 +65,23 @@ TEMU_WOMEN_BOTTOMS = {
 }
 
 # ---------------------------------------------------------------------------
-# WOMEN — UNDERWEAR / BRAS
+# WOMEN: UNDERWEAR / BRAS
 # ---------------------------------------------------------------------------
 
-# Generic bra band→underbust mapping (US conventions still used on Shein/Temu)
+# Generic bra band to underbust mapping (US conventions still used on
+# Shein/Temu). Each range is lower-inclusive and upper-exclusive, and
+# adjacent ranges share their boundary value so a whole-cm underbust
+# reading (72, 77, etc.) always lands in exactly one band. The last
+# band's upper bound is widened by 1 cm so 102 still resolves.
 BRA_BAND_SIZES_CM = {
-    "30": (63, 67),
-    "32": (68, 72),
-    "34": (73, 77),
-    "36": (78, 82),
-    "38": (83, 87),
-    "40": (88, 92),
-    "42": (93, 97),
-    "44": (98, 102),
+    "30": (63, 68),
+    "32": (68, 73),
+    "34": (73, 78),
+    "36": (78, 83),
+    "38": (83, 88),
+    "40": (88, 93),
+    "42": (93, 98),
+    "44": (98, 103),
 }
 
 # Cup = bust − underbust (cm)
@@ -101,7 +108,7 @@ SHEIN_PANTY = {
 }
 
 # ---------------------------------------------------------------------------
-# MEN — TOPS
+# MEN: TOPS
 # ---------------------------------------------------------------------------
 
 SHEIN_MEN_TOPS = {
@@ -124,7 +131,7 @@ TEMU_MEN_TOPS = {
 }
 
 # ---------------------------------------------------------------------------
-# MEN — BOTTOMS
+# MEN: BOTTOMS
 # ---------------------------------------------------------------------------
 
 SHEIN_MEN_BOTTOMS = {
@@ -137,38 +144,171 @@ SHEIN_MEN_BOTTOMS = {
 }
 
 # ---------------------------------------------------------------------------
-# SIZE LETTER <-> NUMERIC CONVERSIONS (women)
+# MEN: UNDERWEAR (boxers / briefs / trunks)
+#
+# Asian retailers size men's underwear by body waist and hip against an
+# S/M/L label. Ranges below reflect Shein/Temu published charts averaged
+# across common boxer-brief and trunk cuts. These sit at the low waist
+# (just below the navel) rather than the true natural waist, so the body
+# waist values below are ~2 cm under the wearer's natural-waist number.
 # ---------------------------------------------------------------------------
 
-WOMEN_SIZE_CONVERSIONS = [
-    # letter, us, uk, eu, au, jp/asia, it, fr
-    ("XXS", "00",  "2",  "30", "4",  "3",  "34", "30"),
-    ("XS",  "0-2", "4-6", "32-34", "6-8", "5-7",  "36-38", "32-34"),
-    ("S",   "4",   "8",  "36", "10", "9",  "40", "36"),
-    ("M",   "6-8", "10-12","38-40","12-14","11-13","42-44","38-40"),
-    ("L",   "10-12","14-16","42-44","16-18","15-17","46-48","42-44"),
-    ("XL",  "14",  "18", "46", "20", "19", "50", "46"),
-    ("XXL", "16",  "20", "48", "22", "21", "52", "48"),
-    ("3XL", "18",  "22", "50", "24", "23", "54", "50"),
-    ("4XL", "20",  "24", "52", "26", "25", "56", "52"),
+SHEIN_MEN_UNDERWEAR = {
+    "XS": {"waist": (67, 73), "hip": (85, 91)},
+    "S":  {"waist": (73, 79), "hip": (91, 97)},
+    "M":  {"waist": (79, 85), "hip": (97, 103)},
+    "L":  {"waist": (85, 91), "hip": (103, 109)},
+    "XL": {"waist": (91, 97), "hip": (109, 115)},
+    "XXL":{"waist": (97, 103), "hip": (115, 121)},
+    "3XL":{"waist": (103, 110), "hip": (121, 128)},
+}
+
+TEMU_MEN_UNDERWEAR = {
+    "S":  {"waist": (70, 76), "hip": (88, 94)},
+    "M":  {"waist": (76, 82), "hip": (94, 100)},
+    "L":  {"waist": (82, 88), "hip": (100, 106)},
+    "XL": {"waist": (88, 94), "hip": (106, 112)},
+    "XXL":{"waist": (94, 100), "hip": (112, 118)},
+    "3XL":{"waist": (100, 107), "hip": (118, 125)},
+}
+
+# ---------------------------------------------------------------------------
+# SIZE LETTER <-> NUMERIC / INCH CONVERSIONS
+#
+# Conversion tables are split by **category family** because US sizing
+# semantics change across families. Women's tops use a numeric dress
+# size (0, 2, 4…) while women's bottoms additionally carry a waist
+# inch label (W26, W28…). Men's tops are usually labeled by chest
+# inches (40, 42, 44…) while men's bottoms use waistband inches
+# (W30, W32, W34…): the single biggest source of confusion in any
+# size guide. The engine routes each recommendation to the matching
+# table via ``_build_conversion(gender, letter, category)``.
+#
+# All "inch" columns are body-measurement equivalents: the circumference
+# in inches of the landmark the garment is sized against (chest, waist,
+# hip, bust). Where a single size spans multiple inch labels we show the
+# range, e.g. "34-36".
+# ---------------------------------------------------------------------------
+
+# ---------- Women: tops, dresses, outerwear (bust is primary) ----------
+WOMEN_TOPS_CONVERSIONS = [
+    # letter, us, us_bust_in, us_waist_in, uk, eu, au, jp_asia, it, fr
+    ("XXS", "00",    "31",    "23",    "2",   "30", "4",  "3",  "34", "30"),
+    ("XS",  "0-2",   "32-34", "24-26", "4-6", "32-34", "6-8", "5-7",  "36-38", "32-34"),
+    ("S",   "4",     "34-35", "26-27", "8",   "36", "10", "9",  "40", "36"),
+    ("M",   "6-8",   "35-37", "27-29", "10-12","38-40","12-14","11-13","42-44","38-40"),
+    ("L",   "10-12", "37-39", "29-31", "14-16","42-44","16-18","15-17","46-48","42-44"),
+    ("XL",  "14",    "39-41", "31-33", "18",  "46", "20", "19", "50", "46"),
+    ("XXL", "16",    "41-44", "33-36", "20",  "48", "22", "21", "52", "48"),
+    ("3XL", "18",    "44-47", "36-39", "22",  "50", "24", "23", "54", "50"),
+    ("4XL", "20",    "47-50", "39-42", "24",  "52", "26", "25", "56", "52"),
 ]
 
-MEN_SIZE_CONVERSIONS = [
-    # letter, us_chest_in, eu, uk, jp
-    ("XS",  "32-34", "42-44", "32-34", "S"),
-    ("S",   "34-36", "44-46", "34-36", "M"),
-    ("M",   "38-40", "48-50", "38-40", "L"),
-    ("L",   "42-44", "52-54", "42-44", "LL"),
-    ("XL",  "46-48", "56-58", "46-48", "3L"),
-    ("XXL", "50-52", "60-62", "50-52", "4L"),
-    ("3XL", "54-56", "64-66", "54-56", "5L"),
+# ---------- Women: bottoms (waist + hip are primary) ----------
+WOMEN_BOTTOMS_CONVERSIONS = [
+    # letter, us, us_waist_in, us_hip_in, uk, eu, au, jp_asia, it, fr
+    ("XXS", "00",    "23",    "33-35", "2",   "30", "4",  "3",  "34", "30"),
+    ("XS",  "0-2",   "24-26", "35-36", "4-6", "32-34", "6-8", "5-7",  "36-38", "32-34"),
+    ("S",   "4",     "26-27", "36-38", "8",   "36", "10", "9",  "40", "36"),
+    ("M",   "6-8",   "27-29", "38-39", "10-12","38-40","12-14","11-13","42-44","38-40"),
+    ("L",   "10-12", "29-31", "39-41", "14-16","42-44","16-18","15-17","46-48","42-44"),
+    ("XL",  "14",    "31-33", "41-44", "18",  "46", "20", "19", "50", "46"),
+    ("XXL", "16",    "33-36", "44-46", "20",  "48", "22", "21", "52", "48"),
+    ("3XL", "18",    "36-39", "46-50", "22",  "50", "24", "23", "54", "50"),
+    ("4XL", "20",    "39-42", "50-53", "24",  "52", "26", "25", "56", "52"),
 ]
 
+# ---------- Women: underwear (panty numeric + hip/waist inches) ----------
+WOMEN_UNDERWEAR_CONVERSIONS = [
+    # letter, us_panty, us_waist_in, us_hip_in, uk, eu, au
+    ("XS",  "5",    "23-25", "32-35", "8",  "36", "8"),
+    ("S",   "5-6",  "25-28", "35-37", "10", "38", "10"),
+    ("M",   "6-7",  "28-30", "37-39", "12", "40", "12"),
+    ("L",   "7-8",  "30-32", "39-42", "14", "42", "14"),
+    ("XL",  "8-9",  "32-35", "42-45", "16", "44", "16"),
+    ("XXL", "9-10", "35-39", "45-48", "18", "46", "18"),
+]
+
+# ---------- Men: tops / outerwear (chest is primary) ----------
+MEN_TOPS_CONVERSIONS = [
+    # letter, us_alpha, us_chest_in, us_neck_in, eu, uk, jp
+    ("XS",  "XS",  "33-35", "14-14.5",  "42-44", "32-34", "S"),
+    ("S",   "S",   "35-37", "14.5-15",  "44-46", "34-36", "M"),
+    ("M",   "M",   "37-39", "15-15.5",  "48-50", "38-40", "L"),
+    ("L",   "L",   "39-42", "15.5-16",  "52-54", "42-44", "LL"),
+    ("XL",  "XL",  "42-44", "16-17",    "56-58", "46-48", "3L"),
+    ("XXL", "XXL", "44-47", "17-17.5",  "60-62", "50-52", "4L"),
+    ("3XL", "3XL", "47-50", "17.5-18",  "64-66", "54-56", "5L"),
+]
+
+# ---------- Men: bottoms (waistband inches, NOT chest) ----------
+MEN_BOTTOMS_CONVERSIONS = [
+    # letter, us_alpha, us_waist_in, us_hip_in, eu, uk, jp
+    ("XS",  "XS",  "28",    "34-35", "40",    "28",    "S"),
+    ("S",   "S",   "29-31", "35-38", "42",    "29-31", "M"),
+    ("M",   "M",   "32-34", "38-40", "44",    "32-34", "L"),
+    ("L",   "L",   "34-36", "40-42", "46",    "34-36", "LL"),
+    ("XL",  "XL",  "36-39", "42-45", "48",    "36-39", "3L"),
+    ("XXL", "XXL", "39-42", "45-48", "50-52", "39-42", "4L"),
+]
+
+# ---------- Men: underwear (waist/hip inches, alpha label) ----------
+MEN_UNDERWEAR_CONVERSIONS = [
+    # letter, us_alpha, us_waist_in, us_hip_in, eu, uk, jp
+    ("XS",  "XS",  "26-29", "33-36", "44", "XS",  "S"),
+    ("S",   "S",   "29-31", "36-38", "46", "S",   "M"),
+    ("M",   "M",   "31-33", "38-41", "48", "M",   "L"),
+    ("L",   "L",   "33-36", "41-43", "50", "L",   "LL"),
+    ("XL",  "XL",  "36-38", "43-45", "52", "XL",  "3L"),
+    ("XXL", "XXL", "38-41", "45-48", "54", "XXL", "4L"),
+    ("3XL", "3XL", "41-43", "48-50", "56", "3XL", "5L"),
+]
+
+# Back-compat aliases: external callers (and tests) still importing the
+# pre-split names get the tops tables, which matches the old behavior
+# where the single generic table was keyed for tops.
+WOMEN_SIZE_CONVERSIONS = WOMEN_TOPS_CONVERSIONS
+MEN_SIZE_CONVERSIONS = MEN_TOPS_CONVERSIONS
+
+
+# Routing table: (gender, category_family) -> (conversion_table, headers).
+# The engine looks up the right table based on the category it just
+# scored, and zips the row into a labeled dict keyed by the headers.
+CONVERSION_TABLES = {
+    ("women", "tops"):      (WOMEN_TOPS_CONVERSIONS,
+                             ["letter", "us", "us_bust_in", "us_waist_in",
+                              "uk", "eu", "au", "jp_asia", "it", "fr"]),
+    ("women", "bottoms"):   (WOMEN_BOTTOMS_CONVERSIONS,
+                             ["letter", "us", "us_waist_in", "us_hip_in",
+                              "uk", "eu", "au", "jp_asia", "it", "fr"]),
+    ("women", "underwear"): (WOMEN_UNDERWEAR_CONVERSIONS,
+                             ["letter", "us", "us_waist_in", "us_hip_in",
+                              "uk", "eu", "au"]),
+    ("men",   "tops"):      (MEN_TOPS_CONVERSIONS,
+                             ["letter", "us", "us_chest_in", "us_neck_in",
+                              "eu", "uk", "jp"]),
+    ("men",   "bottoms"):   (MEN_BOTTOMS_CONVERSIONS,
+                             ["letter", "us", "us_waist_in", "us_hip_in",
+                              "eu", "uk", "jp"]),
+    ("men",   "underwear"): (MEN_UNDERWEAR_CONVERSIONS,
+                             ["letter", "us", "us_waist_in", "us_hip_in",
+                              "eu", "uk", "jp"]),
+}
+
+# Category family aliases: dresses and outerwear share the tops table.
+CATEGORY_FAMILY = {
+    "tops":      "tops",
+    "dresses":   "tops",
+    "outerwear": "tops",
+    "bottoms":   "bottoms",
+    "underwear": "underwear",
+}
+
 # ---------------------------------------------------------------------------
-# SHOES — foot length (cm) is the universal input
+# SHOES: foot length (cm) is the universal input
 # ---------------------------------------------------------------------------
 
-# Women's shoes — Shein/Temu normally publish both foot-length cm and EU.
+# Women's shoes: Shein/Temu normally publish both foot-length cm and EU.
 # Note that Asian retailers sometimes use "insole length" which is ~1cm more
 # than actual foot length; this table uses actual foot length.
 WOMEN_SHOE_SIZES = [
@@ -224,12 +364,12 @@ MEN_FOOT_WIDTH = {
 }
 
 # ---------------------------------------------------------------------------
-# BRAND FIT BIASES — empirical "runs small / large" observations
+# BRAND FIT BIASES: empirical "runs small / large" observations
 # ---------------------------------------------------------------------------
 #
 # A positive bias means the brand runs SMALL (recommend sizing up).
 # A negative bias means the brand runs LARGE (recommend sizing down).
-# Values are in "size steps" — 1.0 = one full size, 0.5 = half a size.
+# Values are in "size steps": 1.0 = one full size, 0.5 = half a size.
 # These are applied on top of the raw chart match.
 
 BRAND_FIT_BIAS = {
@@ -296,6 +436,7 @@ CHART_REGISTRY = {
     ("shein", "men",   "tops"):      SHEIN_MEN_TOPS,
     ("shein", "men",   "outerwear"): SHEIN_MEN_TOPS,
     ("shein", "men",   "bottoms"):   SHEIN_MEN_BOTTOMS,
+    ("shein", "men",   "underwear"): SHEIN_MEN_UNDERWEAR,
 
     ("temu",  "women", "tops"):      TEMU_WOMEN_TOPS,
     ("temu",  "women", "dresses"):   TEMU_WOMEN_TOPS,
@@ -305,8 +446,9 @@ CHART_REGISTRY = {
     ("temu",  "men",   "tops"):      TEMU_MEN_TOPS,
     ("temu",  "men",   "outerwear"): TEMU_MEN_TOPS,
     ("temu",  "men",   "bottoms"):   SHEIN_MEN_BOTTOMS,
+    ("temu",  "men",   "underwear"): TEMU_MEN_UNDERWEAR,
 
-    # Fallback — used when the brand is unknown.
+    # Fallback: used when the brand is unknown.
     ("generic", "women", "tops"):      SHEIN_WOMEN_TOPS,
     ("generic", "women", "dresses"):   SHEIN_WOMEN_TOPS,
     ("generic", "women", "outerwear"): SHEIN_WOMEN_TOPS,
@@ -315,6 +457,7 @@ CHART_REGISTRY = {
     ("generic", "men",   "tops"):      SHEIN_MEN_TOPS,
     ("generic", "men",   "outerwear"): SHEIN_MEN_TOPS,
     ("generic", "men",   "bottoms"):   SHEIN_MEN_BOTTOMS,
+    ("generic", "men",   "underwear"): SHEIN_MEN_UNDERWEAR,
 }
 
 

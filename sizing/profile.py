@@ -7,6 +7,9 @@ of measurements plus metadata (units, last updated, measurement log for
 tracking fluctuation over time).
 """
 
+# Author: Bongo Seakhoa
+# Email: Bongokosa@gmail.com
+
 from __future__ import annotations
 
 import json
@@ -98,6 +101,7 @@ class ProfileStore:
             chest=m.get("chest"),
             underbust=m.get("underbust"),
             waist=m.get("waist"),
+            low_waist=m.get("low_waist"),
             hip=m.get("hip"),
             shoulder=m.get("shoulder"),
             neck=m.get("neck"),
